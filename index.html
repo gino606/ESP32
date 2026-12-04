@@ -8,11 +8,14 @@
   <style>
     body { font-family: sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; background: #f4f6f8; }
     .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-    .status { padding: 15px; border-radius: 6px; font-weight: bold; text-align: center; margin: 15px 0; }
+    .status { padding: 15px; border-radius: 6px; font-weight: bold; text-align: center; margin: 15px 0; font-size: 16px; }
     .safe { background: #e6f4ea; color: #137333; }
     .alert { background: #fce8e6; color: #c5221f; animation: blink 1s infinite; }
     @keyframes blink { 50% { opacity: 0.6; } }
-    ul { list-style: none; padding: 0; max-height: 300px; overflow-y: auto; }
+    .header-row { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
+    button { padding: 6px 12px; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
+    button:hover { background: #f0f0f0; }
+    ul { list-style: none; padding: 0; max-height: 300px; overflow-y: auto; border-top: 1px solid #eee; }
     li { padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 14px; }
   </style>
 </head>
@@ -20,16 +23,31 @@
   <div class="card">
     <h2>PIR 靜止超時監控中心 (30秒門檻)</h2>
     <div id="conn-status">連線狀態：連線中...</div>
-    <div id="alert-box" class="status safe">目前狀態：正常活動中</div>
-    <h3>通報歷史紀錄</h3>
+    <div id="alert-box" class="status safe">目前狀態：等待感測器訊號...</div>
+    
+    <div class="header-row">
+      <h3 style="margin: 0;">通報歷史紀錄</h3>
+      <button onclick="clearLogs()">清除歷史紀錄</button>
+    </div>
     <ul id="log-list"></ul>
   </div>
 
   <script>
     const broker = "broker.hivemq.com";
     const port = 8884;
-    const topic = "myhome/esp32/gino"; // 必須與 ESP32 相同
+    const topic = "myhome/esp32/gino"; // 必須與 ESP32 的 mqtt_topic 完全一致
     const clientId = "WebMonitor_" + Math.random().toString(16).substr(2, 8);
+
+    // 網頁載入時，還原重整前的歷史紀錄
+    window.onload = () => {
+      const savedLogs = JSON.parse(localStorage.getItem("pir_logs") || "[]");
+      const ul = document.getElementById("log-list");
+      savedLogs.forEach(text => {
+        const li = document.createElement("li");
+        li.innerText = text;
+        ul.appendChild(li);
+      });
+    };
 
     const client = new Paho.MQTT.Client(broker, port, "/mqtt", clientId);
 
@@ -41,6 +59,21 @@
       const payload = message.payloadString;
       const time = new Date().toLocaleTimeString();
       const box = document.getElementById("alert-box");
+
+      // 1. 處理每 2 秒傳來的靜止秒數心跳（更新畫面狀態列，不寫入歷史紀錄）
+      if (payload.startsWith("IDLE_SEC:")) {
+        const sec = parseInt(payload.split(":")[1]);
+        if (sec >= 30) {
+          box.className = "status alert";
+          box.innerText = `⚠️ 警報！已連續靜止 ${sec} 秒無動作`;
+        } else {
+          box.className = "status safe";
+          box.innerText = `目前狀態：正常（已靜止 ${sec} / 30 秒）`;
+        }
+        return;
+      }
+
+      // 2. 處理狀態切換事件並寫入歷史紀錄
       addLog(`[${time}] 收到訊號：${payload}`);
 
       if (payload === "NO_MOTION_30S") {
@@ -72,6 +105,16 @@
       const li = document.createElement("li");
       li.innerText = text;
       ul.prepend(li);
+
+      let savedLogs = JSON.parse(localStorage.getItem("pir_logs") || "[]");
+      savedLogs.unshift(text);
+      if (savedLogs.length > 50) savedLogs.pop();
+      localStorage.setItem("pir_logs", JSON.stringify(savedLogs));
+    }
+
+    function clearLogs() {
+      localStorage.removeItem("pir_logs");
+      document.getElementById("log-list").innerHTML = "";
     }
 
     function triggerNotification(title, body) {
