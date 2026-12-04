@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 靜止超時安全通報系統</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; background: #f4f6f8; }
+    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .status { padding: 15px; border-radius: 6px; font-weight: bold; text-align: center; margin: 15px 0; }
+    .safe { background: #e6f4ea; color: #137333; }
+    .alert { background: #fce8e6; color: #c5221f; animation: blink 1s infinite; }
+    @keyframes blink { 50% { opacity: 0.6; } }
+    ul { list-style: none; padding: 0; max-height: 300px; overflow-y: auto; }
+    li { padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>PIR 靜止超時監控中心 (30秒門檻)</h2>
+    <div id="conn-status">連線狀態：連線中...</div>
+    <div id="alert-box" class="status safe">目前狀態：正常活動中</div>
+    <h3>通報歷史紀錄</h3>
+    <ul id="log-list"></ul>
+  </div>
+
+  <script>
+    const broker = "broker.hivemq.com";
+    const port = 8884;
+    const topic = "myhome/esp32/gino"; // 必須與 ESP32 相同
+    const clientId = "WebMonitor_" + Math.random().toString(16).substr(2, 8);
+
+    const client = new Paho.MQTT.Client(broker, port, "/mqtt", clientId);
+
+    client.onConnectionLost = (responseObject) => {
+      document.getElementById("conn-status").innerText = "連線狀態：已斷線，請重新整理";
+    };
+
+    client.onMessageArrived = (message) => {
+      const payload = message.payloadString;
+      const time = new Date().toLocaleTimeString();
+      const box = document.getElementById("alert-box");
+      addLog(`[${time}] 收到訊號：${payload}`);
+
+      if (payload === "NO_MOTION_30S") {
+        box.className = "status alert";
+        box.innerText = `⚠️ 警報！已超過 30 秒無任何動作 (${time})`;
+        triggerNotification("靜止超時警報", `系統於 ${time} 偵測到已超過 30 秒無人員活動！`);
+      } else if (payload === "MOTION_RESUMED") {
+        box.className = "status safe";
+        box.innerText = `目前狀態：已重新偵測到活動 (${time})`;
+      }
+    };
+
+    client.connect({
+      useSSL: true,
+      onSuccess: () => {
+        document.getElementById("conn-status").innerText = "連線狀態：已連線至 MQTT Broker";
+        client.subscribe(topic);
+        if ("Notification" in window && Notification.permission !== "granted") {
+          Notification.requestPermission();
+        }
+      },
+      onFailure: (err) => {
+        document.getElementById("conn-status").innerText = "連線失敗：" + err.errorMessage;
+      }
+    });
+
+    function addLog(text) {
+      const ul = document.getElementById("log-list");
+      const li = document.createElement("li");
+      li.innerText = text;
+      ul.prepend(li);
+    }
+
+    function triggerNotification(title, body) {
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(title, { body: body });
+      }
+    }
+  </script>
+</body>
+</html>
