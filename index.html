@@ -123,18 +123,15 @@
           }
         }
 
-        // 顯示目前連接的 Wi-Fi 名稱
-        if (payload.startsWith("WIFI_CONNECTED:")) {
-          const ssid = payload.split(":")[1];
-          document.getElementById("current-wifi").innerText = ssid;
-          document.getElementById("wifi-guide").style.display = "none";
-          return;
-        }
-
-        // 處理每 2 秒心跳秒數
+        // 處理每 2 秒心跳秒數與 Wi-Fi 名稱
         if (payload.startsWith("IDLE_SEC:")) {
           document.getElementById("device-status").innerText = "ESP32 狀態：🟢 在線";
-          const sec = parseInt(payload.split(":")[1]);
+          const dataPart = payload.substring(9); // 去掉 "IDLE_SEC:"
+          const parts = dataPart.split("|");
+          const sec = parseInt(parts[0]);
+          if (parts[1]) {
+            document.getElementById("current-wifi").innerText = parts[1];
+          }
           
           if (currentAlertMode === "SOS") {
             box.className = "status alert";
@@ -215,7 +212,6 @@
       client.send(message);
     }
 
-    // 點擊網頁按鈕，遠端命令 ESP32 清除舊 Wi-Fi 並開啟熱點
     function triggerWifiChange() {
       if (!client || !client.isConnected()) {
         alert("網頁尚未連線，無法遠端控制 ESP32！");
@@ -225,7 +221,7 @@
       if (ok) {
         const message = new Paho.MQTT.Message("CMD_WIFI_RESET");
         message.destinationName = TOPIC;
-        message.retained = false; // 單次觸發指令，不保留，避免重連後又重開機
+        message.retained = false;
         client.send(message);
         document.getElementById("wifi-guide").style.display = "block";
       }
@@ -247,25 +243,4 @@
     function addLog(text) {
       const ul = document.getElementById("log-list");
       const li = document.createElement("li");
-      li.innerText = text;
-      ul.prepend(li);
-
-      let savedLogs = JSON.parse(localStorage.getItem("pir_logs") || "[]");
-      savedLogs.unshift(text);
-      if (savedLogs.length > 50) savedLogs.pop();
-      localStorage.setItem("pir_logs", JSON.stringify(savedLogs));
-    }
-
-    function clearLogs() {
-      localStorage.removeItem("pir_logs");
-      document.getElementById("log-list").innerHTML = "";
-    }
-
-    function triggerNotification(title, body) {
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification(title, { body: body });
-      }
-    }
-  </script>
-</body>
-</html>
+      li
