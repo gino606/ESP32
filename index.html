@@ -3,43 +3,104 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ESP32 靜止超時安全通報系統</title>
+  <title>ESP32 智慧安全與求助通報中心</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
   <style>
-    body { font-family: sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; background: #f4f6f8; }
-    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-    .status { padding: 15px; border-radius: 6px; font-weight: bold; text-align: center; margin: 15px 0; font-size: 16px; }
-    .safe { background: #e6f4ea; color: #137333; }
-    .alert { background: #fce8e6; color: #c5221f; animation: blink 1s infinite; }
-    @keyframes blink { 50% { opacity: 0.6; } }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 620px; margin: 30px auto; padding: 0 16px; background: #f4f6f8; color: #333; }
+    .card { background: white; padding: 22px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h2 { margin-top: 0; font-size: 20px; }
+    .badge-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; background: #f8f9fa; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+    .status { padding: 18px; border-radius: 8px; font-weight: bold; text-align: center; margin: 15px 0; font-size: 16px; line-height: 1.5; }
+    .safe { background: #e6f4ea; color: #137333; border: 1px solid #ceead6; }
+    .alert { background: #fce8e6; color: #c5221f; border: 1px solid #fad2cf; animation: blink 1s infinite; }
+    .offline { background: #fef7e0; color: #b06000; border: 1px solid #feefc3; }
+    @keyframes blink { 50% { opacity: 0.65; } }
+    
+    .btn-group { display: flex; gap: 12px; margin: 16px 0; }
+    .btn { flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+    .btn-cancel { background: #1a73e8; color: white; }
+    .btn-cancel:hover { background: #1557b0; }
+    .btn-sos { background: #d93025; color: white; }
+    .btn-sos:hover { background: #a50e0e; }
+
+    details { margin: 15px 0; border: 1px solid #e0e0e0; border-radius: 8px; padding: 10px 14px; background: #fafafa; }
+    summary { font-weight: bold; cursor: pointer; font-size: 14px; color: #444; }
+    .form-grid { display: grid; gap: 10px; margin-top: 12px; }
+    .form-row { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+    input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+    .btn-save { background: #34a853; color: white; border: none; padding: 9px; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 4px; }
+    .btn-save:hover { background: #2b8a44; }
+
     .header-row { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
-    button { padding: 6px 12px; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
-    button:hover { background: #f0f0f0; }
-    ul { list-style: none; padding: 0; max-height: 300px; overflow-y: auto; border-top: 1px solid #eee; }
-    li { padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+    .btn-small { padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; font-size: 12px; }
+    ul { list-style: none; padding: 0; max-height: 260px; overflow-y: auto; border-top: 1px solid #eee; margin-top: 8px; }
+    li { padding: 8px 10px; border-bottom: 1px solid #eee; font-size: 13px; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h2>PIR 靜止超時監控中心 (30秒門檻)</h2>
-    <div id="conn-status">連線狀態：連線中...</div>
-    <div id="alert-box" class="status safe">目前狀態：等待感測器訊號...</div>
+    <h2>PIR 靜止安全與緊急求助中心</h2>
     
+    <div class="badge-row">
+      <span id="conn-status">網頁連線：連線中...</span>
+      <span id="device-status">ESP32 狀態：等待訊號...</span>
+    </div>
+
+    <div id="alert-box" class="status safe">目前狀態：等待感測器訊號...</div>
+
+    <!-- 取消 / 求助雙按鈕 -->
+    <div class="btn-group">
+      <button class="btn btn-cancel" onclick="sendCommand('CMD_RESET')">✅ 取消 / 解除警報</button>
+      <button class="btn btn-sos" onclick="sendCommand('CMD_SOS')">🚨 緊急求助 (SOS)</button>
+    </div>
+
+    <!-- 頁面端更改網路設定區塊 -->
+    <details id="net-settings">
+      <summary>⚙️ 更改 MQTT 網路與伺服器設定</summary>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>MQTT Broker 伺服器 (預設 broker.hivemq.com 或 broker.emqx.io)</label>
+          <input type="text" id="cfg-broker" placeholder="broker.hivemq.com">
+        </div>
+        <div class="form-row">
+          <label>WSS 加密連接埠 (HiveMQ 用 8884 / EMQX 用 8084)</label>
+          <input type="number" id="cfg-port" placeholder="8884">
+        </div>
+        <div class="form-row">
+          <label>專屬訂閱主題 (Topic，必須與 ESP32 一致)</label>
+          <input type="text" id="cfg-topic" placeholder="myhome/esp32/gino">
+        </div>
+        <button class="btn-save" onclick="saveNetworkConfig()">儲存設定並重新連線</button>
+      </div>
+    </details>
+
     <div class="header-row">
-      <h3 style="margin: 0;">通報歷史紀錄</h3>
-      <button onclick="clearLogs()">清除歷史紀錄</button>
+      <h3 style="margin: 0; font-size: 16px;">通報歷史紀錄</h3>
+      <button class="btn-small" onclick="clearLogs()">清除歷史紀錄</button>
     </div>
     <ul id="log-list"></ul>
   </div>
 
   <script>
-    const broker = "broker.hivemq.com";
-    const port = 8884;
-    const topic = "myhome/esp32/gino"; // 必須與 ESP32 的 mqtt_topic 完全一致
-    const clientId = "WebMonitor_" + Math.random().toString(16).substr(2, 8);
+    // 預設網路設定（優先讀取使用者在網頁儲存過的設定）
+    let config = {
+      broker: localStorage.getItem("mqtt_broker") || "broker.hivemq.com",
+      port: parseInt(localStorage.getItem("mqtt_port")) || 8884,
+      topic: localStorage.getItem("mqtt_topic") || "my_home/security/pir_alert_9981"
+    };
 
-    // 網頁載入時，還原重整前的歷史紀錄
+    let client = null;
+    let lastHeartbeat = 0;
+    let isDeviceOffline = false;
+    let currentAlertMode = "SAFE"; // SAFE, TIMEOUT, SOS
+
     window.onload = () => {
+      // 將目前設定填入表單欄位
+      document.getElementById("cfg-broker").value = config.broker;
+      document.getElementById("cfg-port").value = config.port;
+      document.getElementById("cfg-topic").value = config.topic;
+
+      // 還原歷史紀錄
       const savedLogs = JSON.parse(localStorage.getItem("pir_logs") || "[]");
       const ul = document.getElementById("log-list");
       savedLogs.forEach(text => {
@@ -47,58 +108,153 @@
         li.innerText = text;
         ul.appendChild(li);
       });
+
+      connectMQTT();
+      // 啟動離線心跳看門狗（每 2 秒檢查一次是否超過 8 秒沒收到 ESP32 訊號）
+      setInterval(checkDeviceHeartbeat, 2000);
     };
 
-    const client = new Paho.MQTT.Client(broker, port, "/mqtt", clientId);
+    function connectMQTT() {
+      if (client && client.isConnected()) {
+        client.disconnect();
+      }
+      document.getElementById("conn-status").innerText = "網頁連線：連線中...";
+      const clientId = "WebMonitor_" + Math.random().toString(16).substr(2, 8);
+      client = new Paho.MQTT.Client(config.broker, config.port, "/mqtt", clientId);
 
-    client.onConnectionLost = (responseObject) => {
-      document.getElementById("conn-status").innerText = "連線狀態：已斷線，請重新整理";
-    };
+      client.onConnectionLost = () => {
+        document.getElementById("conn-status").innerText = "網頁連線：❌ 已斷線";
+      };
 
-    client.onMessageArrived = (message) => {
-      const payload = message.payloadString;
-      const time = new Date().toLocaleTimeString();
-      const box = document.getElementById("alert-box");
+      client.onMessageArrived = (message) => {
+        const payload = message.payloadString;
+        const time = new Date().toLocaleTimeString();
+        const box = document.getElementById("alert-box");
 
-      // 1. 處理每 2 秒傳來的靜止秒數心跳（更新畫面狀態列，不寫入歷史紀錄）
-      if (payload.startsWith("IDLE_SEC:")) {
-        const sec = parseInt(payload.split(":")[1]);
-        if (sec >= 30) {
-          box.className = "status alert";
-          box.innerText = `⚠️ 警報！已連續靜止 ${sec} 秒無動作`;
-        } else {
-          box.className = "status safe";
-          box.innerText = `目前狀態：正常（已靜止 ${sec} / 30 秒）`;
+        // 只要收到任何來自 ESP32 的訊息（排除網頁自己發出的 CMD_），就更新在線狀態
+        if (!payload.startsWith("CMD_") && payload !== "DEVICE_OFFLINE") {
+          lastHeartbeat = Date.now();
+          if (isDeviceOffline) {
+            isDeviceOffline = false;
+            document.getElementById("device-status").innerText = "ESP32 狀態：🟢 在線";
+          }
         }
+
+        // 1. 處理每 2 秒心跳秒數
+        if (payload.startsWith("IDLE_SEC:")) {
+          document.getElementById("device-status").innerText = "ESP32 狀態：🟢 在線";
+          const sec = parseInt(payload.split(":")[1]);
+          
+          if (currentAlertMode === "SOS") {
+            box.className = "status alert";
+            box.innerText = `🚨 緊急求助中！請立即確認人員狀況（已按下求助按鈕）`;
+          } else if (sec >= 30 || currentAlertMode === "TIMEOUT") {
+            currentAlertMode = "TIMEOUT";
+            box.className = "status alert";
+            box.innerText = `⚠️ 警報！已連續靜止 ${sec} 秒無動作`;
+          } else {
+            box.className = "status safe";
+            box.innerText = `目前狀態：正常（已靜止 ${sec} / 30 秒）`;
+          }
+          return;
+        }
+
+        // 2. 處理狀態與指令事件
+        addLog(`[${time}] 訊號：${payload}`);
+
+        if (payload === "DEVICE_OFFLINE") {
+          isDeviceOffline = true;
+          document.getElementById("device-status").innerText = "ESP32 狀態：🔴 異常離線 (LWT)";
+          box.className = "status offline";
+          box.innerText = `⚠️ 警告：ESP32 設備已離線或斷電 (${time})`;
+          triggerNotification("設備離線警告", "ESP32 感測器已斷開連線，請檢查電源與 Wi-Fi！");
+        } 
+        else if (payload === "NO_MOTION_30S") {
+          currentAlertMode = "TIMEOUT";
+          box.className = "status alert";
+          box.innerText = `⚠️ 警報！已超過 30 秒無任何動作 (${time})`;
+          triggerNotification("靜止超時警報", `系統於 ${time} 偵測到已超過 30 秒無人員活動！`);
+        } 
+        else if (payload === "CMD_SOS") {
+          currentAlertMode = "SOS";
+          box.className = "status alert";
+          box.innerText = `🚨 緊急求助！收到手動求助通報 (${time})`;
+          triggerNotification("🚨 緊急求助警報", `於 ${time} 觸發緊急求助按鈕！`);
+        } 
+        else if (payload === "MOTION_RESUMED" || payload === "ALERT_CANCELLED") {
+          currentAlertMode = "SAFE";
+          box.className = "status safe";
+          box.innerText = `✅ 警報已解除，恢復正常偵測 (${time})`;
+        } 
+        else if (payload === "SYSTEM_ONLINE") {
+          document.getElementById("device-status").innerText = "ESP32 狀態：🟢 在線";
+        }
+      };
+
+      client.connect({
+        useSSL: true,
+        onSuccess: () => {
+          document.getElementById("conn-status").innerText = `網頁連線：🟢 已連上 (${config.broker})`;
+          client.subscribe(config.topic);
+          if ("Notification" in window && Notification.permission !== "granted") {
+            Notification.requestPermission();
+          }
+        },
+        onFailure: (err) => {
+          document.getElementById("conn-status").innerText = "網頁連線：❌ 失敗，請檢查設定";
+        }
+      });
+    }
+
+    // 發送「取消」或「求助」指令給 MQTT 與 ESP32
+    function sendCommand(cmd) {
+      if (!client || !client.isConnected()) {
+        alert("目前尚未連線至 MQTT 伺服器，無法發送指令！");
+        return;
+      }
+      const message = new Paho.MQTT.Message(cmd);
+      message.destinationName = config.topic;
+      message.retained = true; // 保留狀態，確保重整或新開啟網頁都看得到
+      client.send(message);
+    }
+
+    // 心跳逾時檢查（超過 8 秒無回應判定離線）
+    function checkDeviceHeartbeat() {
+      if (lastHeartbeat === 0) return; // 尚未收到過第一筆心跳前不誤判
+      if (Date.now() - lastHeartbeat > 8000 && !isDeviceOffline) {
+        isDeviceOffline = true;
+        const time = new Date().toLocaleTimeString();
+        document.getElementById("device-status").innerText = "ESP32 狀態：🔴 訊號逾時離線";
+        const box = document.getElementById("alert-box");
+        box.className = "status offline";
+        box.innerText = `⚠️ 警告：超過 8 秒未收到 ESP32 回應，設備可能已離線 (${time})`;
+        addLog(`[${time}] 系統偵測：ESP32 心跳逾時離線`);
+      }
+    }
+
+    // 儲存頁面端更改的網路設定並重連
+    function saveNetworkConfig() {
+      const newBroker = document.getElementById("cfg-broker").value.trim();
+      const newPort = parseInt(document.getElementById("cfg-port").value.trim());
+      const newTopic = document.getElementById("cfg-topic").value.trim();
+
+      if (!newBroker || !newPort || !newTopic) {
+        alert("請完整填寫 Broker 網址、連接埠與 Topic！");
         return;
       }
 
-      // 2. 處理狀態切換事件並寫入歷史紀錄
-      addLog(`[${time}] 收到訊號：${payload}`);
+      config = { broker: newBroker, port: newPort, topic: newTopic };
+      localStorage.setItem("mqtt_broker", newBroker);
+      localStorage.setItem("mqtt_port", newPort);
+      localStorage.setItem("mqtt_topic", newTopic);
 
-      if (payload === "NO_MOTION_30S") {
-        box.className = "status alert";
-        box.innerText = `⚠️ 警報！已超過 30 秒無任何動作 (${time})`;
-        triggerNotification("靜止超時警報", `系統於 ${time} 偵測到已超過 30 秒無人員活動！`);
-      } else if (payload === "MOTION_RESUMED") {
-        box.className = "status safe";
-        box.innerText = `目前狀態：已重新偵測到活動 (${time})`;
-      }
-    };
-
-    client.connect({
-      useSSL: true,
-      onSuccess: () => {
-        document.getElementById("conn-status").innerText = "連線狀態：已連線至 MQTT Broker";
-        client.subscribe(topic);
-        if ("Notification" in window && Notification.permission !== "granted") {
-          Notification.requestPermission();
-        }
-      },
-      onFailure: (err) => {
-        document.getElementById("conn-status").innerText = "連線失敗：" + err.errorMessage;
-      }
-    });
+      lastHeartbeat = 0;
+      isDeviceOffline = false;
+      currentAlertMode = "SAFE";
+      document.getElementById("net-settings").open = false;
+      addLog(`[${new Date().toLocaleTimeString()}] 已更新網路設定並重新連線至 ${newBroker}`);
+      connectMQTT();
+    }
 
     function addLog(text) {
       const ul = document.getElementById("log-list");
