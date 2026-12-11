@@ -9,7 +9,7 @@
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 620px; margin: 30px auto; padding: 0 16px; background: #f4f6f8; color: #333; }
     .card { background: white; padding: 22px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
     h2 { margin-top: 0; font-size: 20px; }
-    .badge-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; background: #f8f9fa; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; font-size: 13px; background: #f8f9fa; padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; }
     .status { padding: 18px; border-radius: 8px; font-weight: bold; text-align: center; margin: 15px 0; font-size: 16px; line-height: 1.5; }
     .safe { background: #e6f4ea; color: #137333; border: 1px solid #ceead6; }
     .alert { background: #fce8e6; color: #c5221f; border: 1px solid #fad2cf; animation: blink 1s infinite; }
@@ -23,14 +23,12 @@
     .btn-sos { background: #d93025; color: white; }
     .btn-sos:hover { background: #a50e0e; }
 
-    details { margin: 15px 0; border: 1px solid #e0e0e0; border-radius: 8px; padding: 10px 14px; background: #fafafa; }
-    summary { font-weight: bold; cursor: pointer; font-size: 14px; color: #444; }
-    .form-grid { display: grid; gap: 10px; margin-top: 12px; }
-    .form-row { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-    select, input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; background: white; }
-    .custom-box { display: none; gap: 10px; padding: 10px; background: #fff; border: 1px dashed #ccc; border-radius: 6px; }
-    .btn-save { background: #34a853; color: white; border: none; padding: 9px; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 4px; }
-    .btn-save:hover { background: #2b8a44; }
+    .wifi-panel { margin: 16px 0; border: 1px solid #e0e0e0; border-radius: 8px; padding: 14px; background: #fafafa; }
+    .wifi-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .wifi-name { font-weight: bold; color: #1a73e8; }
+    .btn-wifi { width: 100%; padding: 10px; background: #5f6368; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; margin-top: 6px; }
+    .btn-wifi:hover { background: #3c4043; }
+    .guide-box { display: none; margin-top: 12px; padding: 12px; background: #e8f0fe; border-radius: 6px; font-size: 13px; line-height: 1.6; color: #174ea6; }
 
     .header-row { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
     .btn-small { padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; font-size: 12px; }
@@ -55,39 +53,21 @@
       <button class="btn btn-sos" onclick="sendCommand('CMD_SOS')">🚨 緊急求助 (SOS)</button>
     </div>
 
-    <!-- 頁面端選擇網路設定區塊 -->
-    <details id="net-settings">
-      <summary>🌐 選擇或更改網路伺服器 (MQTT)</summary>
-      <div class="form-grid">
-        <div class="form-row">
-          <label>選擇連線伺服器（自動匹配 WSS 加密連接埠）</label>
-          <select id="cfg-preset" onchange="onPresetChange()">
-            <option value="hivemq">HiveMQ 公用雲 (broker.hivemq.com : 8884)</option>
-            <option value="emqx">EMQX 公用雲 (broker.emqx.io : 8084)</option>
-            <option value="mosquitto">Eclipse Mosquitto (test.mosquitto.org : 8081)</option>
-            <option value="custom">自訂其他 Broker 伺服器...</option>
-          </select>
-        </div>
-
-        <!-- 只有選擇「自訂」時才會展開的輸入框 -->
-        <div id="custom-fields" class="custom-box">
-          <div class="form-row">
-            <label>自訂 Broker 網址</label>
-            <input type="text" id="cfg-broker" placeholder="例如 broker.hivemq.com">
-          </div>
-          <div class="form-row">
-            <label>自訂 WSS 加密連接埠</label>
-            <input type="number" id="cfg-port" placeholder="例如 8884">
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label>專屬訂閱主題 (Topic，必須與 ESP32 一致)</label>
-          <input type="text" id="cfg-topic" placeholder="myhome/esp32/gino">
-        </div>
-        <button class="btn-save" onclick="saveNetworkConfig()">套用選擇並重新連線</button>
+    <!-- 更改 ESP32 連接的 Wi-Fi 網路區塊 -->
+    <div class="wifi-panel">
+      <div class="wifi-header">
+        <span>📶 目前設備連接的 Wi-Fi：</span>
+        <span id="current-wifi" class="wifi-name">讀取中...</span>
       </div>
-    </details>
+      <button class="btn-wifi" onclick="triggerWifiChange()">🔄 更改設備連接的 Wi-Fi 網路</button>
+      
+      <div id="wifi-guide" class="guide-box">
+        <strong>已通知 ESP32 切換為網路設定模式！請依序操作：</strong><br>
+        1. 開啟手機「設定 → Wi-Fi」，搜尋並連線至 <strong>ESP32-PIR-Setup</strong>（密碼：<code>12345678</code>）。<br>
+        2. 連線後會自動跳出設定頁（若無，請用瀏覽器開啟 <strong>192.168.4.1</strong>）。<br>
+        3. 點選 <strong>Configure WiFi</strong>，選擇新的 2.4GHz Wi-Fi 並輸入密碼儲存，設備即會自動重新上線。
+      </div>
+    </div>
 
     <div class="header-row">
       <h3 style="margin: 0; font-size: 16px;">通報歷史紀錄</h3>
@@ -97,22 +77,10 @@
   </div>
 
   <script>
-    const DEFAULT_TOPIC = "myhome/esp32/gino";
-
-    // 預設伺服器清單與對應的 WSS Port / 路徑
-    const PRESETS = {
-      hivemq: { broker: "broker.hivemq.com", port: 8884, path: "/mqtt" },
-      emqx: { broker: "broker.emqx.io", port: 8084, path: "/mqtt" },
-      mosquitto: { broker: "test.mosquitto.org", port: 8081, path: "" }
-    };
-
-    let config = {
-      preset: localStorage.getItem("mqtt_preset") || "hivemq",
-      broker: localStorage.getItem("mqtt_broker") || "broker.hivemq.com",
-      port: parseInt(localStorage.getItem("mqtt_port")) || 8884,
-      path: localStorage.getItem("mqtt_path") !== null ? localStorage.getItem("mqtt_path") : "/mqtt",
-      topic: localStorage.getItem("mqtt_topic") || DEFAULT_TOPIC
-    };
+    // 固定 MQTT 伺服器與主題
+    const BROKER = "broker.hivemq.com";
+    const PORT = 8884;
+    const TOPIC = "myhome/esp32/gino";
 
     let client = null;
     let lastHeartbeat = 0;
@@ -120,12 +88,6 @@
     let currentAlertMode = "SAFE";
 
     window.onload = () => {
-      document.getElementById("cfg-preset").value = config.preset;
-      document.getElementById("cfg-broker").value = config.broker;
-      document.getElementById("cfg-port").value = config.port;
-      document.getElementById("cfg-topic").value = config.topic;
-      onPresetChange();
-
       const savedLogs = JSON.parse(localStorage.getItem("pir_logs") || "[]");
       const ul = document.getElementById("log-list");
       savedLogs.forEach(text => {
@@ -138,27 +100,10 @@
       setInterval(checkDeviceHeartbeat, 2000);
     };
 
-    // 當下拉選單切換時，自動帶入對應的網址與 Port
-    function onPresetChange() {
-      const selected = document.getElementById("cfg-preset").value;
-      const customBox = document.getElementById("custom-fields");
-
-      if (selected === "custom") {
-        customBox.style.display = "grid";
-      } else {
-        customBox.style.display = "none";
-        document.getElementById("cfg-broker").value = PRESETS[selected].broker;
-        document.getElementById("cfg-port").value = PRESETS[selected].port;
-      }
-    }
-
     function connectMQTT() {
-      if (client && client.isConnected()) {
-        client.disconnect();
-      }
       document.getElementById("conn-status").innerText = "網頁連線：連線中...";
       const clientId = "WebMonitor_" + Math.random().toString(16).substr(2, 8);
-      client = new Paho.MQTT.Client(config.broker, config.port, config.path, clientId);
+      client = new Paho.MQTT.Client(BROKER, PORT, "/mqtt", clientId);
 
       client.onConnectionLost = () => {
         document.getElementById("conn-status").innerText = "網頁連線：❌ 已斷線";
@@ -169,14 +114,24 @@
         const time = new Date().toLocaleTimeString();
         const box = document.getElementById("alert-box");
 
-        if (!payload.startsWith("CMD_") && payload !== "DEVICE_OFFLINE") {
+        if (!payload.startsWith("CMD_") && payload !== "DEVICE_OFFLINE" && payload !== "WIFI_CONFIG_MODE") {
           lastHeartbeat = Date.now();
           if (isDeviceOffline) {
             isDeviceOffline = false;
             document.getElementById("device-status").innerText = "ESP32 狀態：🟢 在線";
+            document.getElementById("wifi-guide").style.display = "none";
           }
         }
 
+        // 顯示目前連接的 Wi-Fi 名稱
+        if (payload.startsWith("WIFI_CONNECTED:")) {
+          const ssid = payload.split(":")[1];
+          document.getElementById("current-wifi").innerText = ssid;
+          document.getElementById("wifi-guide").style.display = "none";
+          return;
+        }
+
+        // 處理每 2 秒心跳秒數
         if (payload.startsWith("IDLE_SEC:")) {
           document.getElementById("device-status").innerText = "ESP32 狀態：🟢 在線";
           const sec = parseInt(payload.split(":")[1]);
@@ -197,7 +152,15 @@
 
         addLog(`[${time}] 訊號：${payload}`);
 
-        if (payload === "DEVICE_OFFLINE") {
+        if (payload === "WIFI_CONFIG_MODE") {
+          isDeviceOffline = true;
+          document.getElementById("device-status").innerText = "ESP32 狀態：🟡 等待手機配網中";
+          document.getElementById("current-wifi").innerText = "已清除（等待重新設定）";
+          box.className = "status offline";
+          box.innerText = `📡 ESP32 已進入 Wi-Fi 設定模式，請用手機連上熱點設定新網路`;
+          document.getElementById("wifi-guide").style.display = "block";
+        }
+        else if (payload === "DEVICE_OFFLINE") {
           isDeviceOffline = true;
           document.getElementById("device-status").innerText = "ESP32 狀態：🔴 異常離線 (LWT)";
           box.className = "status offline";
@@ -229,27 +192,43 @@
       client.connect({
         useSSL: true,
         onSuccess: () => {
-          document.getElementById("conn-status").innerText = `網頁連線：🟢 已連上 (${config.broker})`;
-          client.subscribe(config.topic);
+          document.getElementById("conn-status").innerText = "網頁連線：🟢 已連上雲端";
+          client.subscribe(TOPIC);
           if ("Notification" in window && Notification.permission !== "granted") {
             Notification.requestPermission();
           }
         },
         onFailure: () => {
-          document.getElementById("conn-status").innerText = "網頁連線：❌ 失敗，請切換其他伺服器";
+          document.getElementById("conn-status").innerText = "網頁連線：❌ 連線失敗";
         }
       });
     }
 
     function sendCommand(cmd) {
       if (!client || !client.isConnected()) {
-        alert("目前尚未連線至 MQTT 伺服器，無法發送指令！");
+        alert("目前尚未連線至雲端伺服器，無法發送指令！");
         return;
       }
       const message = new Paho.MQTT.Message(cmd);
-      message.destinationName = config.topic;
+      message.destinationName = TOPIC;
       message.retained = true;
       client.send(message);
+    }
+
+    // 點擊網頁按鈕，遠端命令 ESP32 清除舊 Wi-Fi 並開啟熱點
+    function triggerWifiChange() {
+      if (!client || !client.isConnected()) {
+        alert("網頁尚未連線，無法遠端控制 ESP32！");
+        return;
+      }
+      const ok = confirm("確定要讓 ESP32 斷開目前的 Wi-Fi，並開啟「ESP32-PIR-Setup」熱點讓手機重新選擇網路嗎？");
+      if (ok) {
+        const message = new Paho.MQTT.Message("CMD_WIFI_RESET");
+        message.destinationName = TOPIC;
+        message.retained = false; // 單次觸發指令，不保留，避免重連後又重開機
+        client.send(message);
+        document.getElementById("wifi-guide").style.display = "block";
+      }
     }
 
     function checkDeviceHeartbeat() {
@@ -263,40 +242,6 @@
         box.innerText = `⚠️ 警告：超過 8 秒未收到 ESP32 回應，設備可能已離線 (${time})`;
         addLog(`[${time}] 系統偵測：ESP32 心跳逾時離線`);
       }
-    }
-
-    function saveNetworkConfig() {
-      const selectedPreset = document.getElementById("cfg-preset").value;
-      const newBroker = document.getElementById("cfg-broker").value.trim();
-      const newPort = parseInt(document.getElementById("cfg-port").value.trim());
-      const newTopic = document.getElementById("cfg-topic").value.trim();
-      const newPath = selectedPreset !== "custom" ? PRESETS[selectedPreset].path : "/mqtt";
-
-      if (!newBroker || !newPort || !newTopic) {
-        alert("請完整填寫伺服器與 Topic 設定！");
-        return;
-      }
-
-      config = {
-        preset: selectedPreset,
-        broker: newBroker,
-        port: newPort,
-        path: newPath,
-        topic: newTopic
-      };
-
-      localStorage.setItem("mqtt_preset", selectedPreset);
-      localStorage.setItem("mqtt_broker", newBroker);
-      localStorage.setItem("mqtt_port", newPort);
-      localStorage.setItem("mqtt_path", newPath);
-      localStorage.setItem("mqtt_topic", newTopic);
-
-      lastHeartbeat = 0;
-      isDeviceOffline = false;
-      currentAlertMode = "SAFE";
-      document.getElementById("net-settings").open = false;
-      addLog(`[${new Date().toLocaleTimeString()}] 已切換網路至 ${newBroker}`);
-      connectMQTT();
     }
 
     function addLog(text) {
